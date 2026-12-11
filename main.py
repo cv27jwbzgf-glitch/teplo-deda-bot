@@ -19,11 +19,9 @@ TOKEN = os.environ["BOT_TOKEN"]
 OWNER_ID = 973952786
 
 ALLOWED_USERS = {
-    int(x.strip())
-    for x in os.getenv("ALLOWED_USER_IDS", str(OWNER_ID)).split(",")
-    if x.strip()
+    973952786,
+    1043611495,
 }
-ALLOWED_USERS.add(OWNER_ID)
 
 PACK_NAME = "teplo_deda_shared_by_tep1odedabot"
 PACK_TITLE = "Teplo Deda ❤️"
@@ -32,7 +30,8 @@ PACK_TITLE = "Teplo Deda ❤️"
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(
         "Привіт! ❤️ Надсилай мені статичні стікери, "
-        "і я додам їх у наш спільний пак!"
+        "і я додам їх у наш спільний пак!\n\n"
+        "Щоб видалити стікер, відповідай на нього командою /delete."
     )
 
 
@@ -77,7 +76,7 @@ async def add_sticker(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 name=PACK_NAME,
                 sticker=new_sticker,
             )
-            message = "Стікер додано до нашого паку! ❤️"
+            message = "Стікер додано до нашого паку, люблю тебе! ❤️"
         else:
             await context.bot.create_new_sticker_set(
                 user_id=OWNER_ID,
@@ -99,11 +98,73 @@ async def add_sticker(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
 
 
+async def delete_sticker(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user = update.effective_user
+    message = update.message
+
+    # Перевірка доступу
+    if user.id not in ALLOWED_USERS:
+        await message.reply_text("У тебе немає доступу ❤️")
+        return
+
+    # Перевірка відповіді на повідомлення
+    if not message.reply_to_message:
+        await message.reply_text(
+            "Щоб видалити стікер, відповідай командою /delete "
+            "на повідомлення зі стікером."
+        )
+        return
+
+    sticker = message.reply_to_message.sticker
+
+    if not sticker:
+        await message.reply_text(
+            "У повідомленні немає стікера."
+        )
+        return
+
+    try:
+        # Отримуємо наш пак
+        sticker_set = await context.bot.get_sticker_set(PACK_NAME)
+
+        # Шукаємо стікер саме в нашому паку
+        sticker_in_pack = next(
+            (
+                s for s in sticker_set.stickers
+                if s.file_unique_id == sticker.file_unique_id
+            ),
+            None
+        )
+
+        if sticker_in_pack is None:
+            await message.reply_text(
+                "Цього стікера нема☹️."
+            )
+            return
+
+        # Видаляємо стікер
+        await context.bot.delete_sticker_from_set(
+            sticker_in_pack.file_id
+        )
+
+        await message.reply_text(
+            "Тепер твоя жопка в небезпеці😇🥰"
+        )
+
+    except TelegramError as error:
+        logging.exception("Delete sticker error")
+        await message.reply_text(
+            f"Не вдалося видалити стікер: {error}"
+        )
+
+
 def main():
     app = Application.builder().token(TOKEN).build()
 
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("id", get_id))
+    app.add_handler(CommandHandler("delete", delete_sticker))
+
     app.add_handler(
         MessageHandler(filters.Sticker.ALL, add_sticker)
     )
