@@ -269,7 +269,7 @@ async def days_together(update: Update, context: ContextTypes.DEFAULT_TYPE):
         f"❤️ ВАША ІСТОРІЯ ❤️\n\n"
         f"Ви разом уже {days} днів!\n\n"
         f"Дата початку: 01.11.2026\n\n"
-        "І це тільки початок вашої історії 🥰"
+        "І це тільки початок нашої історії 🥰"
     )
 
 
