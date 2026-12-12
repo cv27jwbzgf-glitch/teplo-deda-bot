@@ -2,13 +2,20 @@
 import os
 import logging
 import random
+import uuid
 from datetime import date
 
-from telegram import Update, InputSticker
+from telegram import (
+    Update,
+    InputSticker,
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+)
 from telegram.ext import (
     Application,
     CommandHandler,
     MessageHandler,
+    CallbackQueryHandler,
     ContextTypes,
     filters,
 )
@@ -28,26 +35,35 @@ ALLOWED_USERS = {
 PACK_NAME = "teplo_deda_shared_by_tep1odedabot"
 PACK_TITLE = "Teplo Deda ❤️"
 
-# Дата початку ваших стосунків
 RELATIONSHIP_START_DATE = date(2026, 11, 1)
 
 
-# =========================
+# =====================================
+# НАЛАШТУВАННЯ ДУЕЛІ
+# =====================================
+
+# Зберігаємо активну гру в пам'яті бота.
+duels = {}
+active_duel_id = None
+
+
+# =====================================
 # START
-# =========================
+# =====================================
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(
         "Привіт! ❤️\n\n"
         "Це наш спільний стікерпак!\n"
         "Надсилай мені статичні стікери, і я додам їх у наш пак.\n\n"
+        "Хочеш позмагатися? Використовуй /duel ⚔️\n"
         "Команда /help покаже всі можливості бота 🥰"
     )
 
 
-# =========================
+# =====================================
 # HELP
-# =========================
+# =====================================
 
 async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(
@@ -58,7 +74,7 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "/delete — видалити стікер (відповіддю на нього).\n\n"
 
         "🎲 ІГРИ:\n"
-        "/duel — випадковий переможець двобою.\n"
+        "/duel — викликати одне одного на дуель.\n"
         "/coin — підкинути монетку.\n\n"
 
         "❤️ НАША ІСТОРІЯ:\n"
@@ -73,9 +89,9 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     )
 
 
-# =========================
+# =====================================
 # TELEGRAM ID
-# =========================
+# =====================================
 
 async def get_id(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(
@@ -83,9 +99,9 @@ async def get_id(update: Update, context: ContextTypes.DEFAULT_TYPE):
     )
 
 
-# =========================
+# =====================================
 # ADD STICKER
-# =========================
+# =====================================
 
 async def add_sticker(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user = update.effective_user
@@ -113,6 +129,7 @@ async def add_sticker(update: Update, context: ContextTypes.DEFAULT_TYPE):
         try:
             await context.bot.get_sticker_set(PACK_NAME)
             exists = True
+
         except BadRequest as error:
             if "not found" not in str(error).lower():
                 raise
@@ -125,7 +142,10 @@ async def add_sticker(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 sticker=new_sticker,
             )
 
-            message = "Стікер додано до нашого паку, люблю тебе, моя розумниця ❤️"
+            message = (
+                "Стікер додано до нашого паку. "
+                "Люблю тебе, моя розумнице! ❤️"
+            )
 
         else:
             await context.bot.create_new_sticker_set(
@@ -149,9 +169,9 @@ async def add_sticker(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
 
 
-# =========================
+# =====================================
 # DELETE STICKER
-# =========================
+# =====================================
 
 async def delete_sticker(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user = update.effective_user
@@ -186,7 +206,9 @@ async def delete_sticker(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
 
         if sticker_in_pack is None:
-            await message.reply_text("Цього стікера немає в нашому паку ☹️")
+            await message.reply_text(
+                "Цього стікера немає в нашому паку ☹️"
+            )
             return
 
         await context.bot.delete_sticker_from_set(
@@ -194,7 +216,7 @@ async def delete_sticker(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
 
         await message.reply_text(
-            "Тепер твоя жопка в небезпеці😇"
+            "Тепер твоя жопка в небезпеці 😇"
         )
 
     except TelegramError as error:
@@ -204,31 +226,240 @@ async def delete_sticker(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
 
 
-# =========================
-# DUEL
-# =========================
+# =====================================
+# DUEL — СТВОРЕННЯ ВИКЛИКУ
+# =====================================
 
 async def duel(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if update.effective_user.id not in ALLOWED_USERS:
-        await update.message.reply_text("У тебе немає доступу ❤️")
+    global active_duel_id
+
+    user = update.effective_user
+    message = update.message
+
+    if user.id not in ALLOWED_USERS:
+        await message.reply_text("У тебе немає доступу ❤️")
         return
 
-    winner = random.choice([
-        "Перший учасник 🏆",
-        "Другий учасник 🏆"
-    ])
+    # Гра запускається тільки в приватному чаті з ботом.
+    if update.effective_chat.type != "private":
+        await message.reply_text(
+            "Запускай дуель у приватному чаті зі мною ❤️"
+        )
+        return
 
-    await update.message.reply_text(
-        "⚔️ ДВОБІЙ ПОЧИНАЄТЬСЯ!\n\n"
-        "🥁 Барабанний дріб...\n\n"
-        f"🏆 Переможець: {winner}\n\n"
-        "Трахнемо жопу програвшого 😈❤️"
+    if active_duel_id is not None:
+        await message.reply_text(
+            "⚔️ Зараз уже є активна або очікувана дуель!\n"
+            "Спочатку завершіть її ❤️"
+        )
+        return
+
+    opponent_id = next(
+        uid for uid in ALLOWED_USERS if uid != user.id
     )
 
+    duel_id = uuid.uuid4().hex[:12]
 
-# =========================
+    duels[duel_id] = {
+        "challenger": user.id,
+        "opponent": opponent_id,
+        "status": "pending",
+    }
+
+    active_duel_id = duel_id
+
+    keyboard = InlineKeyboardMarkup([
+        [
+            InlineKeyboardButton(
+                "⚔️ Прийняти виклик!",
+                callback_data=f"duel:accept:{duel_id}",
+            ),
+            InlineKeyboardButton(
+                "❌ Дати задню",
+                callback_data=f"duel:decline:{duel_id}",
+            ),
+        ]
+    ])
+
+    try:
+        await context.bot.send_message(
+            chat_id=opponent_id,
+            text=(
+                "⚔️ ТЕБЕ ВИКЛИКАЛИ НА ДУЕЛЬ!\n\n"
+                f"Гравець: {user.first_name}\n\n"
+                "Ти готова прийняти виклик? 😈❤️"
+            ),
+            reply_markup=keyboard,
+        )
+
+        await message.reply_text(
+            "⚔️ Виклик відправлено!\n\n"
+            "Чекаємо, поки сонечко його ❤️"
+        )
+
+    except TelegramError:
+        duels.pop(duel_id, None)
+        active_duel_id = None
+
+        await message.reply_text(
+            "Не вдалося надіслати запрошення 😔\n\n"
+            "Попроси другого гравця відкрити бота "
+            "і натиснути /start. Після цього спробуй знову."
+        )
+
+
+# =====================================
+# DUEL — ОБРОБКА КНОПОК
+# =====================================
+
+async def duel_callback(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE
+):
+    global active_duel_id
+
+    query = update.callback_query
+    user = update.effective_user
+
+    await query.answer()
+
+    if user.id not in ALLOWED_USERS:
+        await query.answer(
+            "У тебе немає доступу ❤️",
+            show_alert=True,
+        )
+        return
+
+    parts = query.data.split(":")
+    action = parts[1]
+    duel_id = parts[2]
+
+    game = duels.get(duel_id)
+
+    if game is None:
+        await query.answer(
+            "Ця дуель уже не існує.",
+            show_alert=True,
+        )
+        return
+
+    challenger = game["challenger"]
+    opponent = game["opponent"]
+
+    # Прийняття виклику
+    if action == "accept":
+        if user.id != opponent:
+            await query.answer(
+                "Це запрошення адресоване іншому гравцю!",
+                show_alert=True,
+            )
+            return
+
+        if game["status"] != "pending":
+            await query.answer(
+                "Цей виклик уже неактивний.",
+                show_alert=True,
+            )
+            return
+
+        game["status"] = "active"
+
+        attack_keyboard = InlineKeyboardMarkup([
+            [
+                InlineKeyboardButton(
+                    "⚔️ АТАКУВАТИ!",
+                    callback_data=f"duel:attack:{duel_id}",
+                )
+            ]
+        ])
+
+        for player_id in (challenger, opponent):
+            await context.bot.send_message(
+                chat_id=player_id,
+                text=(
+                    "🔥 ДУЕЛЬ ПОЧИНАЄТЬСЯ!\n\n"
+                    "Обидва гравці готові?\n\n"
+                    "Натисни кнопку нижче!\n"
+                    "Хто першим натисне ʼʼАтакуватиʼʼ — той переможе! 😈"
+                ),
+                reply_markup=attack_keyboard,
+            )
+
+        return
+
+    # Відмова від виклику
+    if action == "decline":
+        if user.id != opponent:
+            await query.answer(
+                "Тільки запрошений гравець може відмовитися.",
+                show_alert=True,
+            )
+            return
+
+        if game["status"] != "pending":
+            return
+
+        game["status"] = "declined"
+        active_duel_id = None
+
+        for player_id in (challenger, opponent):
+            await context.bot.send_message(
+                chat_id=player_id,
+                text="❌ Виклик відхилено.\nМожливо, іншим разом ❤️",
+            )
+
+        return
+
+    # Атака — перемога першого, хто натиснув
+    if action == "attack":
+        if user.id not in (challenger, opponent):
+            return
+
+        if game["status"] != "active":
+            await query.answer(
+                "Дуель уже завершена!",
+                show_alert=True,
+            )
+            return
+
+        game["status"] = "finished"
+        active_duel_id = None
+
+        loser_id = (
+            opponent if user.id == challenger else challenger
+        )
+
+        await query.answer("Ти переміг! 🏆")
+
+        for player_id in (challenger, opponent):
+            if player_id == user.id:
+                text = (
+                    "🏆 ТИ ПЕРЕМІГ!\n\n"
+                    "⚔️ Ти першим завдав удару!\n"
+                    "Тепер трахни програвшого в жопу😈"
+                )
+            else:
+                text = (
+                    "Тепер тебе трахнуть в жопу💀😇"
+                    "Суперник виявився швидшим!\n"
+                    "Реванш? 😏"
+                )
+
+            await context.bot.send_message(
+                chat_id=player_id,
+                text=text,
+            )
+
+        logging.info(
+            "Duel finished. Winner: %s, loser: %s",
+            user.id,
+            loser_id,
+        )
+
+
+# =====================================
 # COIN
-# =========================
+# =====================================
 
 async def coin(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if update.effective_user.id not in ALLOWED_USERS:
@@ -236,23 +467,25 @@ async def coin(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     result = random.choice([
-        "🦅 ОРЕЛ!",
-        "👑 РЕШКА!"
+        "Дашенька🥰",
+        "Зеновій",
     ])
 
     await update.message.reply_text(
-        f"🪙 Монетка підлетіла...\n\n"
-        f"{result}"
+        f"Робим те що хоче...\n\n{result}"
     )
 
 
-# =========================
+# =====================================
 # DAYS TOGETHER
-# =========================
+# =====================================
 
-async def days_together(update: Update, context: ContextTypes.DEFAULT_TYPE):
+async def days_together(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE
+):
     if update.effective_user.id not in ALLOWED_USERS:
-        await update.message.reply_text("У тебе немає доступу ❤️")
+        await update.message.reply_text("Спердаляй курво😡")
         return
 
     today = date.today()
@@ -260,27 +493,27 @@ async def days_together(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     if days < 0:
         await update.message.reply_text(
-            "Ваша спільна історія ще не почалася ❤️\n"
-            "Але вона вже зовсім близько 🥰"
+            "помилка🫠"
+            "помилка🫠"
         )
         return
 
     await update.message.reply_text(
-        f"❤️ ВАША ІСТОРІЯ ❤️\n\n"
+        "❤️ ВАША ІСТОРІЯ ❤️\n\n"
         f"Ви разом уже {days} днів!\n\n"
-        f"Дата початку: 01.11.2026\n\n"
-        "І це тільки початок нашої історії 🥰"
+        "Дата початку: 01.11.2026\n\n"
+        "І це тільки початок гашої історії 🥰"
     )
 
 
-# =========================
+# =====================================
 # MAIN
-# =========================
+# =====================================
 
 def main():
     app = Application.builder().token(TOKEN).build()
 
-    # Реєстрація команд
+    # Команди
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("help", help_command))
     app.add_handler(CommandHandler("id", get_id))
@@ -292,11 +525,17 @@ def main():
     app.add_handler(CommandHandler("coin", coin))
     app.add_handler(CommandHandler("days", days_together))
 
+    # Кнопки дуелі
+    app.add_handler(
+        CallbackQueryHandler(duel_callback, pattern=r"^duel:")
+    )
+
     # Автоматичне додавання стікерів
     app.add_handler(
         MessageHandler(filters.Sticker.ALL, add_sticker)
     )
 
+    logging.info("Bot started successfully!")
     app.run_polling()
 
 
