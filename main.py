@@ -76,7 +76,7 @@ async def add_sticker(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 name=PACK_NAME,
                 sticker=new_sticker,
             )
-            message = "Стікер додано до нашого паку, люблю тебе! ❤️"
+            message = "Стікер додано до нашого паку, люблю тебе,моя розумниця ❤️"
         else:
             await context.bot.create_new_sticker_set(
                 user_id=OWNER_ID,
@@ -104,7 +104,7 @@ async def delete_sticker(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     # Перевірка доступу
     if user.id not in ALLOWED_USERS:
-        await message.reply_text("У тебе немає доступу ❤️")
+        await message.reply_text("Спердаляй, ти не достойний!")
         return
 
     # Перевірка відповіді на повідомлення
