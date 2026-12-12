@@ -499,7 +499,7 @@ async def days_together(
         return
 
     await update.message.reply_text(
-        "❤️ ВАША ІСТОРІЯ ❤️\n\n"
+        "❤️ НАША ІСТОРІЯ ❤️\n\n"
         f"Ви разом уже {days} днів!\n\n"
         "Дата початку: 01.11.2026\n\n"
         "І це тільки початок гашої історії 🥰"
