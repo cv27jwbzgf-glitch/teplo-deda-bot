@@ -75,7 +75,7 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
         "🎲 ІГРИ:\n"
         "/duel — викликати одне одного на дуель.\n"
-        "/coin — підкинути монетку.\n\n"
+        "/coin — вирішуємо чим займемось, якщо у нас різні бажання.\n\n"
 
         "❤️ НАША ІСТОРІЯ:\n"
         "/days — скільки днів ми разом.\n\n"
@@ -294,7 +294,7 @@ async def duel(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
         await message.reply_text(
             "⚔️ Виклик відправлено!\n\n"
-            "Чекаємо, поки сонечко його ❤️"
+            "Чекаємо, поки сонечко його прийме ❤️"
         )
 
     except TelegramError:
