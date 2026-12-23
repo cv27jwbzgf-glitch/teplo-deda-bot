@@ -42,7 +42,6 @@ RELATIONSHIP_START_DATE = date(2026, 11, 1)
 # НАЛАШТУВАННЯ ДУЕЛІ
 # =====================================
 
-# Зберігаємо активну гру в пам'яті бота.
 duels = {}
 active_duel_id = None
 
@@ -105,14 +104,27 @@ async def get_id(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 async def add_sticker(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user = update.effective_user
-    sticker = update.message.sticker
+    message = update.message
 
     if user.id not in ALLOWED_USERS:
-        await update.message.reply_text("У тебе немає доступу ❤️")
+        await message.reply_text("У тебе немає доступу ❤️")
+        return
+
+    if not message.reply_to_message:
+        await message.reply_text(
+            "Щоб додати стікер, відповідай командою /add "
+            "на повідомлення зі стікером."
+        )
+        return
+
+    sticker = message.reply_to_message.sticker
+
+    if not sticker:
+        await message.reply_text("У повідомленні немає стікера.")
         return
 
     if sticker.is_animated or sticker.is_video:
-        await update.message.reply_text(
+        await message.reply_text(
             "Поки приймаю тільки статичні стікери."
         )
         return
@@ -142,7 +154,7 @@ async def add_sticker(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 sticker=new_sticker,
             )
 
-            message = (
+            message_text = (
                 "Стікер додано до нашого паку. "
                 "Люблю тебе, моя розумнице! ❤️"
             )
@@ -155,16 +167,16 @@ async def add_sticker(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 stickers=[new_sticker],
             )
 
-            message = (
+            message_text = (
                 "Наш спільний пак створено! ❤️\n"
                 f"https://t.me/addstickers/{PACK_NAME}"
             )
 
-        await update.message.reply_text(message)
+        await message.reply_text(message_text)
 
     except TelegramError as error:
         logging.exception("Sticker error")
-        await update.message.reply_text(
+        await message.reply_text(
             f"Не вдалося додати стікер: {error}"
         )
 
@@ -518,6 +530,7 @@ def main():
     app.add_handler(CommandHandler("help", help_command))
     app.add_handler(CommandHandler("id", get_id))
 
+    app.add_handler(CommandHandler("add", add_sticker))
     app.add_handler(CommandHandler("delete", delete_sticker))
     app.add_handler(CommandHandler("remove", delete_sticker))
 
@@ -530,10 +543,8 @@ def main():
         CallbackQueryHandler(duel_callback, pattern=r"^duel:")
     )
 
-    # Автоматичне додавання стікерів
-    app.add_handler(
-        MessageHandler(filters.Sticker.ALL, add_sticker)
-    )
+    # Автоматичне додавання стікерів вимкнено.
+    # Тепер стікери додаються тільки через /add у відповіді.
 
     logging.info("Bot started successfully!")
     app.run_polling()
